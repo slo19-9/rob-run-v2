@@ -1,276 +1,223 @@
-
--- TOP STORE | FLIGHT CONTROL
--- LocalScript / Roblox Studio
--- Clean dark UI, Fly, Noclip, Speed
+-- ESP + FLY + NOCLIP
+-- LocalScript داخل Roblox Studio
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 
-local player = Players.LocalPlayer
-local camera = workspace.CurrentCamera
+local LP = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
 
-local flying = false
-local noclip = false
-local speed = 65
+local Flying = false
+local Noclip = false
+local ESP = false
+local Speed = 65
 
-local flyConnection
-local clipConnection
-local bodyVelocity
-local bodyGyro
+local FlyConnection
+local NoclipConnection
+local Highlights = {}
+local OriginalCollision = {}
 
-local character, humanoid, root
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "TOPSTORE"
+GUI.ResetOnSpawn = false
+GUI.Parent = LP:WaitForChild("PlayerGui")
 
-local function getCharacter()
-    character = player.Character
-    if not character then return false end
+local Frame = Instance.new("Frame", GUI)
+Frame.Size = UDim2.fromOffset(300, 330)
+Frame.Position = UDim2.new(0.5, -150, 0.5, -165)
+Frame.BackgroundColor3 = Color3.fromRGB(18, 20, 30)
+Frame.BorderSizePixel = 0
 
-    humanoid = character:FindFirstChildOfClass("Humanoid")
-    root = character:FindFirstChild("HumanoidRootPart")
+local Corner = Instance.new("UICorner", Frame)
+Corner.CornerRadius = UDim.new(0, 12)
 
-    return humanoid ~= nil and root ~= nil
+local function Button(text, y, callback)
+    local B = Instance.new("TextButton", Frame)
+    B.Size = UDim2.new(1, -30, 0, 42)
+    B.Position = UDim2.fromOffset(15, y)
+    B.BackgroundColor3 = Color3.fromRGB(35, 40, 58)
+    B.TextColor3 = Color3.new(1, 1, 1)
+    B.Text = text
+    B.Font = Enum.Font.GothamBold
+    B.TextSize = 14
+    B.BorderSizePixel = 0
+    Instance.new("UICorner", B).CornerRadius = UDim.new(0, 8)
+    B.MouseButton1Click:Connect(callback)
+    return B
 end
 
-local function stopFly()
-    flying = false
+local Title = Instance.new("TextLabel", Frame)
+Title.Size = UDim2.new(1, 0, 0, 48)
+Title.BackgroundTransparency = 1
+Title.Text = "TOP STORE | CONTROL"
+Title.TextColor3 = Color3.fromRGB(0, 190, 255)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 17
 
-    if flyConnection then
-        flyConnection:Disconnect()
-        flyConnection = nil
+local function SetFly(state)
+    Flying = state
+
+    if FlyConnection then
+        FlyConnection:Disconnect()
+        FlyConnection = nil
     end
 
-    if bodyVelocity then
-        bodyVelocity:Destroy()
-        bodyVelocity = nil
-    end
+    local char = LP.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
 
-    if bodyGyro then
-        bodyGyro:Destroy()
-        bodyGyro = nil
-    end
+    if not hrp or not hum then return end
 
-    if humanoid then
-        humanoid.PlatformStand = false
+    if state then
+        local attachment = Instance.new("Attachment", hrp)
+        local velocity = Instance.new("LinearVelocity", hrp)
+        velocity.Attachment0 = attachment
+        velocity.MaxForce = math.huge
+        velocity.VectorVelocity = Vector3.zero
+        velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+
+        local gyro = Instance.new("AlignOrientation", hrp)
+        gyro.Attachment0 = attachment
+        gyro.MaxTorque = math.huge
+        gyro.Responsiveness = 20
+
+        FlyConnection = RunService.RenderStepped:Connect(function()
+            if not hrp.Parent then return end
+
+            local move = Vector3.zero
+            if UIS:IsKeyDown(Enum.KeyCode.W) then move += Camera.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.S) then move -= Camera.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.D) then move += Camera.CFrame.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.A) then move -= Camera.CFrame.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.yAxis end
+            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.yAxis end
+
+            velocity.VectorVelocity = move.Magnitude > 0 and move.Unit * Speed or Vector3.zero
+            gyro.CFrame = Camera.CFrame
+        end)
+
+        hum.PlatformStand = true
+
+        task.spawn(function()
+            while Flying and hrp.Parent do
+                task.wait()
+            end
+            velocity:Destroy()
+            gyro:Destroy()
+            attachment:Destroy()
+            if hum.Parent then hum.PlatformStand = false end
+        end)
+    else
+        hum.PlatformStand = false
     end
 end
 
-local function startFly()
-    if not getCharacter() then return end
-    stopFly()
+local function SetNoclip(state)
+    Noclip = state
 
-    flying = true
-    humanoid.PlatformStand = true
-
-    bodyVelocity = Instance.new("BodyVelocity")
-    bodyVelocity.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-    bodyVelocity.Velocity = Vector3.zero
-    bodyVelocity.Parent = root
-
-    bodyGyro = Instance.new("BodyGyro")
-    bodyGyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
-    bodyGyro.P = 10000
-    bodyGyro.CFrame = root.CFrame
-    bodyGyro.Parent = root
-
-    flyConnection = RunService.RenderStepped:Connect(function()
-        if not flying or not root or not root.Parent then
-            stopFly()
-            return
-        end
-
-        local direction = Vector3.zero
-        local cf = camera.CFrame
-
-        if UIS:IsKeyDown(Enum.KeyCode.W) then
-            direction += cf.LookVector
-        end
-        if UIS:IsKeyDown(Enum.KeyCode.S) then
-            direction -= cf.LookVector
-        end
-        if UIS:IsKeyDown(Enum.KeyCode.A) then
-            direction -= cf.RightVector
-        end
-        if UIS:IsKeyDown(Enum.KeyCode.D) then
-            direction += cf.RightVector
-        end
-        if UIS:IsKeyDown(Enum.KeyCode.Space) then
-            direction += Vector3.yAxis
-        end
-        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
-            direction -= Vector3.yAxis
-        end
-
-        bodyVelocity.Velocity =
-            direction.Magnitude > 0
-            and direction.Unit * speed
-            or Vector3.zero
-
-        bodyGyro.CFrame = cf
-    end)
-end
-
-local function setNoclip(enabled)
-    noclip = enabled
-
-    if clipConnection then
-        clipConnection:Disconnect()
-        clipConnection = nil
+    if NoclipConnection then
+        NoclipConnection:Disconnect()
+        NoclipConnection = nil
     end
 
-    if enabled then
-        clipConnection = RunService.Stepped:Connect(function()
-            if not character then return end
+    if state then
+        NoclipConnection = RunService.Stepped:Connect(function()
+            local char = LP.Character
+            if not char then return end
 
-            for _, part in ipairs(character:GetDescendants()) do
+            for _, part in ipairs(char:GetDescendants()) do
                 if part:IsA("BasePart") then
+                    if OriginalCollision[part] == nil then
+                        OriginalCollision[part] = part.CanCollide
+                    end
                     part.CanCollide = false
                 end
             end
         end)
     else
-        if character then
-            for _, part in ipairs(character:GetDescendants()) do
-                if part:IsA("BasePart") then
-                    part.CanCollide = true
-                end
+        for part, original in pairs(OriginalCollision) do
+            if part and part.Parent then
+                part.CanCollide = original
             end
         end
+        table.clear(OriginalCollision)
     end
 end
 
--- GUI
-local gui = Instance.new("ScreenGui")
-gui.Name = "TopStoreFlight"
-gui.ResetOnSpawn = false
-gui.Parent = player:WaitForChild("PlayerGui")
+local function AddESP(player)
+    if player == LP or not player.Character then return end
 
-local main = Instance.new("Frame")
-main.Size = UDim2.fromOffset(300, 310)
-main.Position = UDim2.new(0.5, -150, 0.5, -155)
-main.BackgroundColor3 = Color3.fromRGB(18, 20, 29)
-main.BorderSizePixel = 0
-main.Parent = gui
+    if Highlights[player] then
+        Highlights[player]:Destroy()
+    end
 
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 14)
-corner.Parent = main
+    local highlight = Instance.new("Highlight")
+    highlight.Adornee = player.Character
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.FillColor = Color3.fromRGB(0, 170, 255)
+    highlight.OutlineColor = Color3.new(1, 1, 1)
+    highlight.FillTransparency = 0.75
+    highlight.Parent = player.Character
 
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(75, 95, 180)
-stroke.Thickness = 1.3
-stroke.Parent = main
-
-local function label(text, y, size)
-    local obj = Instance.new("TextLabel")
-    obj.Size = UDim2.new(1, -30, 0, 30)
-    obj.Position = UDim2.fromOffset(15, y)
-    obj.BackgroundTransparency = 1
-    obj.Text = text
-    obj.TextColor3 = Color3.fromRGB(240, 242, 255)
-    obj.Font = Enum.Font.GothamBold
-    obj.TextSize = size or 14
-    obj.TextXAlignment = Enum.TextXAlignment.Left
-    obj.Parent = main
-    return obj
+    Highlights[player] = highlight
 end
 
-local function button(text, y, callback)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, -30, 0, 39)
-    b.Position = UDim2.fromOffset(15, y)
-    b.BackgroundColor3 = Color3.fromRGB(39, 44, 65)
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 13
-    b.Text = text
-    b.AutoButtonColor = true
-    b.Parent = main
+local function SetESP(state)
+    ESP = state
 
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 8)
-    c.Parent = b
-
-    b.MouseButton1Click:Connect(callback)
-    return b
-end
-
-label("TOP STORE", 12, 20)
-label("FLIGHT CONTROL PANEL", 40, 10)
-
-local flyButton
-flyButton = button("FLY : OFF", 82, function()
-    if flying then
-        stopFly()
-        if noclip then setNoclip(false) end
-        flyButton.Text = "FLY : OFF"
+    if state then
+        for _, player in ipairs(Players:GetPlayers()) do
+            AddESP(player)
+        end
     else
-        startFly()
-        flyButton.Text = flying and "FLY : ON" or "FLY : OFF"
+        for _, highlight in pairs(Highlights) do
+            highlight:Destroy()
+        end
+        table.clear(Highlights)
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        task.wait(1)
+        if ESP then AddESP(player) end
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    if Highlights[player] then
+        Highlights[player]:Destroy()
+        Highlights[player] = nil
     end
 end)
 
-local clipButton
-clipButton = button("NOCLIP : OFF", 130, function()
-    setNoclip(not noclip)
-    clipButton.Text = noclip and "NOCLIP : ON" or "NOCLIP : OFF"
+Button("FLY : OFF", 65, function()
+    SetFly(not Flying)
 end)
 
-label("FLIGHT SPEED", 180, 12)
-
-local speedLabel = label("65", 204, 12)
-
-local minus = button("SPEED -", 240, function()
-    speed = math.max(10, speed - 10)
-    speedLabel.Text = tostring(speed)
+Button("NOCLIP : OFF", 115, function()
+    SetNoclip(not Noclip)
 end)
 
-minus.Size = UDim2.new(0.44, -10, 0, 35)
-
-local plus = button("SPEED +", 240, function()
-    speed = math.min(250, speed + 10)
-    speedLabel.Text = tostring(speed)
+Button("ESP : OFF", 165, function()
+    SetESP(not ESP)
 end)
 
-plus.Size = UDim2.new(0.44, -10, 0, 35)
-plus.Position = UDim2.new(0.56, 0, 0, 240)
-
--- Drag window
-local dragging = false
-local dragStart, startPosition
-
-main.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
-        dragging = true
-        dragStart = input.Position
-        startPosition = main.Position
-    end
+Button("SPEED +", 215, function()
+    Speed = math.clamp(Speed + 10, 10, 200)
 end)
 
-UIS.InputChanged:Connect(function(input)
-    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-        local delta = input.Position - dragStart
-        main.Position = UDim2.new(
-            startPosition.X.Scale,
-            startPosition.X.Offset + delta.X,
-            startPosition.Y.Scale,
-            startPosition.Y.Offset + delta.Y
-        )
-    end
+Button("SPEED -", 265, function()
+    Speed = math.clamp(Speed - 10, 10, 200)
 end)
 
-UIS.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
-        dragging = false
-    end
-end)
-
-player.CharacterAdded:Connect(function()
-    stopFly()
-    if noclip then
-        setNoclip(false)
-        clipButton.Text = "NOCLIP : OFF"
-    end
+LP.CharacterAdded:Connect(function()
     task.wait(1)
-    getCharacter()
-    flyButton.Text = "FLY : OFF"
+    if Noclip then SetNoclip(true) end
+    if ESP then
+        for _, player in ipairs(Players:GetPlayers()) do
+            AddESP(player)
+        end
+    end
 end)
