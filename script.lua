@@ -1,223 +1,208 @@
--- ESP + FLY + NOCLIP
--- LocalScript داخل Roblox Studio
 
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
-
+local RunService = game:GetService("RunService")
 local LP = Players.LocalPlayer
-local Camera = workspace.CurrentCamera
 
-local Flying = false
-local Noclip = false
-local ESP = false
-local Speed = 65
-
-local FlyConnection
-local NoclipConnection
-local Highlights = {}
-local OriginalCollision = {}
+local Config = {
+    MenuKey = Enum.KeyCode.F1,
+    FlyKey = Enum.KeyCode.G,
+    NoclipKey = Enum.KeyCode.N,
+    FlySpeed = 65,
+    Fly = false,
+    Noclip = false,
+    ESP = false
+}
 
 local GUI = Instance.new("ScreenGui")
-GUI.Name = "TOPSTORE"
+GUI.Name = "TopStoreMenu"
 GUI.ResetOnSpawn = false
 GUI.Parent = LP:WaitForChild("PlayerGui")
 
-local Frame = Instance.new("Frame", GUI)
-Frame.Size = UDim2.fromOffset(300, 330)
-Frame.Position = UDim2.new(0.5, -150, 0.5, -165)
-Frame.BackgroundColor3 = Color3.fromRGB(18, 20, 30)
-Frame.BorderSizePixel = 0
+local Main = Instance.new("Frame")
+Main.Size = UDim2.fromOffset(540, 370)
+Main.Position = UDim2.new(.5, -270, .5, -185)
+Main.BackgroundColor3 = Color3.fromRGB(17, 19, 29)
+Main.BorderSizePixel = 0
+Main.Parent = GUI
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 12)
 
-local Corner = Instance.new("UICorner", Frame)
-Corner.CornerRadius = UDim.new(0, 12)
+local Header = Instance.new("TextLabel")
+Header.Size = UDim2.new(1, 0, 0, 55)
+Header.BackgroundColor3 = Color3.fromRGB(24, 28, 42)
+Header.Text = "TOP STORE  |  CONTROL PANEL"
+Header.TextColor3 = Color3.fromRGB(0, 190, 255)
+Header.Font = Enum.Font.GothamBold
+Header.TextSize = 17
+Header.Parent = Main
 
-local function Button(text, y, callback)
-    local B = Instance.new("TextButton", Frame)
-    B.Size = UDim2.new(1, -30, 0, 42)
-    B.Position = UDim2.fromOffset(15, y)
-    B.BackgroundColor3 = Color3.fromRGB(35, 40, 58)
-    B.TextColor3 = Color3.new(1, 1, 1)
-    B.Text = text
-    B.Font = Enum.Font.GothamBold
-    B.TextSize = 14
-    B.BorderSizePixel = 0
-    Instance.new("UICorner", B).CornerRadius = UDim.new(0, 8)
-    B.MouseButton1Click:Connect(callback)
-    return B
+local Sidebar = Instance.new("Frame")
+Sidebar.Position = UDim2.fromOffset(0, 55)
+Sidebar.Size = UDim2.new(0, 135, 1, -55)
+Sidebar.BackgroundColor3 = Color3.fromRGB(21, 24, 36)
+Sidebar.Parent = Main
+
+local Content = Instance.new("Frame")
+Content.Position = UDim2.fromOffset(150, 70)
+Content.Size = UDim2.new(1, -165, 1, -85)
+Content.BackgroundTransparency = 1
+Content.Parent = Main
+
+local Pages = {}
+
+local function CreatePage(name)
+    local page = Instance.new("Frame")
+    page.Name = name
+    page.Size = UDim2.fromScale(1, 1)
+    page.BackgroundTransparency = 1
+    page.Visible = false
+    page.Parent = Content
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 10)
+    layout.Parent = page
+
+    Pages[name] = page
+    return page
 end
 
-local Title = Instance.new("TextLabel", Frame)
-Title.Size = UDim2.new(1, 0, 0, 48)
-Title.BackgroundTransparency = 1
-Title.Text = "TOP STORE | CONTROL"
-Title.TextColor3 = Color3.fromRGB(0, 190, 255)
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 17
-
-local function SetFly(state)
-    Flying = state
-
-    if FlyConnection then
-        FlyConnection:Disconnect()
-        FlyConnection = nil
-    end
-
-    local char = LP.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-
-    if not hrp or not hum then return end
-
-    if state then
-        local attachment = Instance.new("Attachment", hrp)
-        local velocity = Instance.new("LinearVelocity", hrp)
-        velocity.Attachment0 = attachment
-        velocity.MaxForce = math.huge
-        velocity.VectorVelocity = Vector3.zero
-        velocity.RelativeTo = Enum.ActuatorRelativeTo.World
-
-        local gyro = Instance.new("AlignOrientation", hrp)
-        gyro.Attachment0 = attachment
-        gyro.MaxTorque = math.huge
-        gyro.Responsiveness = 20
-
-        FlyConnection = RunService.RenderStepped:Connect(function()
-            if not hrp.Parent then return end
-
-            local move = Vector3.zero
-            if UIS:IsKeyDown(Enum.KeyCode.W) then move += Camera.CFrame.LookVector end
-            if UIS:IsKeyDown(Enum.KeyCode.S) then move -= Camera.CFrame.LookVector end
-            if UIS:IsKeyDown(Enum.KeyCode.D) then move += Camera.CFrame.RightVector end
-            if UIS:IsKeyDown(Enum.KeyCode.A) then move -= Camera.CFrame.RightVector end
-            if UIS:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.yAxis end
-            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.yAxis end
-
-            velocity.VectorVelocity = move.Magnitude > 0 and move.Unit * Speed or Vector3.zero
-            gyro.CFrame = Camera.CFrame
-        end)
-
-        hum.PlatformStand = true
-
-        task.spawn(function()
-            while Flying and hrp.Parent do
-                task.wait()
-            end
-            velocity:Destroy()
-            gyro:Destroy()
-            attachment:Destroy()
-            if hum.Parent then hum.PlatformStand = false end
-        end)
-    else
-        hum.PlatformStand = false
+local function ShowPage(name)
+    for n, page in pairs(Pages) do
+        page.Visible = n == name
     end
 end
 
-local function SetNoclip(state)
-    Noclip = state
-
-    if NoclipConnection then
-        NoclipConnection:Disconnect()
-        NoclipConnection = nil
-    end
-
-    if state then
-        NoclipConnection = RunService.Stepped:Connect(function()
-            local char = LP.Character
-            if not char then return end
-
-            for _, part in ipairs(char:GetDescendants()) do
-                if part:IsA("BasePart") then
-                    if OriginalCollision[part] == nil then
-                        OriginalCollision[part] = part.CanCollide
-                    end
-                    part.CanCollide = false
-                end
-            end
-        end)
-    else
-        for part, original in pairs(OriginalCollision) do
-            if part and part.Parent then
-                part.CanCollide = original
-            end
-        end
-        table.clear(OriginalCollision)
-    end
+local function AddButton(page, text, callback)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 42)
+    b.BackgroundColor3 = Color3.fromRGB(34, 40, 58)
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Text = text
+    b.Font = Enum.Font.Gotham
+    b.TextSize = 14
+    b.BorderSizePixel = 0
+    b.Parent = page
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+    b.MouseButton1Click:Connect(callback)
+    return b
 end
 
-local function AddESP(player)
-    if player == LP or not player.Character then return end
-
-    if Highlights[player] then
-        Highlights[player]:Destroy()
-    end
-
-    local highlight = Instance.new("Highlight")
-    highlight.Adornee = player.Character
-    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    highlight.FillColor = Color3.fromRGB(0, 170, 255)
-    highlight.OutlineColor = Color3.new(1, 1, 1)
-    highlight.FillTransparency = 0.75
-    highlight.Parent = player.Character
-
-    Highlights[player] = highlight
-end
-
-local function SetESP(state)
-    ESP = state
-
-    if state then
-        for _, player in ipairs(Players:GetPlayers()) do
-            AddESP(player)
-        end
-    else
-        for _, highlight in pairs(Highlights) do
-            highlight:Destroy()
-        end
-        table.clear(Highlights)
-    end
-end
-
-Players.PlayerAdded:Connect(function(player)
-    player.CharacterAdded:Connect(function()
-        task.wait(1)
-        if ESP then AddESP(player) end
+local function AddTab(name, y)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -16, 0, 40)
+    b.Position = UDim2.fromOffset(8, y)
+    b.BackgroundColor3 = Color3.fromRGB(35, 42, 60)
+    b.Text = name
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.Parent = Sidebar
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+    b.MouseButton1Click:Connect(function()
+        ShowPage(name)
     end)
+end
+
+local MainPage = CreatePage("Main")
+local VisualPage = CreatePage("Visuals")
+local SettingsPage = CreatePage("Settings")
+
+AddTab("Main", 15)
+AddTab("Visuals", 65)
+AddTab("Settings", 115)
+
+local function Toggle(name, key)
+    Config[key] = not Config[key]
+    return name .. ": " .. (Config[key] and "ON" or "OFF")
+end
+
+AddButton(MainPage, "FLY: OFF", function()
+    Config.Fly = not Config.Fly
 end)
 
-Players.PlayerRemoving:Connect(function(player)
-    if Highlights[player] then
-        Highlights[player]:Destroy()
-        Highlights[player] = nil
-    end
+AddButton(MainPage, "NOCLIP: OFF", function()
+    Config.Noclip = not Config.Noclip
 end)
 
-Button("FLY : OFF", 65, function()
-    SetFly(not Flying)
+local SpeedLabel = Instance.new("TextLabel")
+SpeedLabel.Size = UDim2.new(1, 0, 0, 30)
+SpeedLabel.BackgroundTransparency = 1
+SpeedLabel.TextColor3 = Color3.new(1, 1, 1)
+SpeedLabel.Text = "Fly Speed: 65"
+SpeedLabel.Parent = MainPage
+
+local Speed = Instance.new("TextBox")
+Speed.Size = UDim2.new(1, 0, 0, 38)
+Speed.BackgroundColor3 = Color3.fromRGB(35, 42, 60)
+Speed.TextColor3 = Color3.new(1, 1, 1)
+Speed.Text = "65"
+Speed.Parent = MainPage
+Speed.FocusLost:Connect(function()
+    Config.FlySpeed = math.clamp(tonumber(Speed.Text) or 65, 10, 200)
+    SpeedLabel.Text = "Fly Speed: " .. Config.FlySpeed
+    Speed.Text = tostring(Config.FlySpeed)
 end)
 
-Button("NOCLIP : OFF", 115, function()
-    SetNoclip(not Noclip)
+AddButton(VisualPage, "ESP: ON / OFF", function()
+    Config.ESP = not Config.ESP
 end)
 
-Button("ESP : OFF", 165, function()
-    SetESP(not ESP)
-end)
+local function AddKeySetting(page, label, configKey)
+    local waiting = false
+    local b = AddButton(page, label .. ": " .. Config[configKey].Name, function()
+        waiting = true
+        b.Text = label .. ": PRESS A KEY"
+    end)
 
-Button("SPEED +", 215, function()
-    Speed = math.clamp(Speed + 10, 10, 200)
-end)
-
-Button("SPEED -", 265, function()
-    Speed = math.clamp(Speed - 10, 10, 200)
-end)
-
-LP.CharacterAdded:Connect(function()
-    task.wait(1)
-    if Noclip then SetNoclip(true) end
-    if ESP then
-        for _, player in ipairs(Players:GetPlayers()) do
-            AddESP(player)
+    UIS.InputBegan:Connect(function(input, processed)
+        if waiting and input.UserInputType == Enum.UserInputType.Keyboard then
+            Config[configKey] = input.KeyCode
+            b.Text = label .. ": " .. input.KeyCode.Name
+            waiting = false
         end
+    end)
+end
+
+AddKeySetting(SettingsPage, "Menu Key", "MenuKey")
+AddKeySetting(SettingsPage, "Fly Key", "FlyKey")
+AddKeySetting(SettingsPage, "Noclip Key", "NoclipKey")
+
+local dragging, dragStart, startPos
+
+Header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = Main.Position
     end
 end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - dragStart
+        Main.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+
+    if input.KeyCode == Config.MenuKey then
+        Main.Visible = not Main.Visible
+    elseif input.KeyCode == Config.FlyKey then
+        Config.Fly = not Config.Fly
+    elseif input.KeyCode == Config.NoclipKey then
+        Config.Noclip = not Config.Noclip
+    end
+end)
+
+ShowPage("Main")
